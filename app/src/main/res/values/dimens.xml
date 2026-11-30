@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Narrow 레이아웃 치수(Figma Narrow 프레임). Wide 값은 values-w1200dp에 있다. -->
+<resources>
+    <bool name="is_wide">false</bool>
+
+    <dimen name="header_height">102dp</dimen>
+    <dimen name="header_pad_h">24dp</dimen>
+    <dimen name="header_id_text">36sp</dimen>
+    <dimen name="header_chip_text">28sp</dimen>
+    <dimen name="content_pad">24dp</dimen>
+    <dimen name="content_gap">24dp</dimen>
+
+    <dimen name="home_status_pad_h">32dp</dimen>
+    <dimen name="home_status_pad_v">30dp</dimen>
+    <dimen name="home_status_gap">22dp</dimen>
+    <dimen name="home_icon">60dp</dimen>
+    <dimen name="home_title">34sp</dimen>
+    <dimen name="home_subtitle">24sp</dimen>
+    <dimen name="speed_pad">40dp</dimen>
+    <dimen name="speed_label">30sp</dimen>
+    <dimen name="speed_number">320sp</dimen>
+    <dimen name="speed_unit">44sp</dimen>
+    <dimen name="speed_unit_gap">16dp</dimen>
+
+    <dimen name="state_pad">40dp</dimen>
+    <dimen name="state_icon">96dp</dimen>
+    <dimen name="state_body_gap">12dp</dimen>
+    <dimen name="state_title">52sp</dimen>
+    <dimen name="state_subtitle">28sp</dimen>
+    <dimen name="state_divider_top">12dp</dimen>
+    <dimen name="state_divider_bottom">4dp</dimen>
+    <dimen name="state_meta_gap">48dp</dimen>
+    <dimen name="state_meta_label">24sp</dimen>
+    <dimen name="state_meta_value">32sp</dimen>
+    <dimen name="state_button_text">30sp</dimen>
+    <dimen name="state_button_pad_v">24dp</dimen>
+    <dimen name="state_button_top">12dp</dimen>
+    <dimen name="small_speed_pad_h">40dp</dimen>
+    <dimen name="small_speed_pad_v">28dp</dimen>
+    <dimen name="small_speed_label">30sp</dimen>
+    <dimen name="small_speed_number">84sp</dimen>
+    <dimen name="small_speed_unit">30sp</dimen>
+
+    <dimen name="alert_pad">36dp</dimen>
+    <dimen name="alert_gap">24dp</dimen>
+    <dimen name="road_width">300dp</dimen>
+    <dimen name="alert_info_gap">44dp</dimen>
+    <dimen name="badge_text">26sp</dimen>
+    <dimen name="direction_text">48sp</dimen>
+    <dimen name="eta_number">170sp</dimen>
+    <dimen name="eta_suffix">38sp</dimen>
+    <dimen name="alert_speed_label">32sp</dimen>
+    <dimen name="alert_speed_number">72sp</dimen>
+    <dimen name="alert_speed_unit">32sp</dimen>
+    <dimen name="action_min_height">0dp</dimen>
+    <dimen name="action_pad_h">24dp</dimen>
+    <dimen name="action_pad_v">20dp</dimen>
+    <dimen name="action_gap">16dp</dimen>
+    <dimen name="action_icon">72dp</dimen>
+    <dimen name="action_text">32sp</dimen>
+</resources>

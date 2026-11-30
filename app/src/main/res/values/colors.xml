@@ -7,11 +7,21 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="dash_bg">#FF101418</color>
-    <color name="dash_card">#FF1B2129</color>
-    <color name="dash_text">#FFE8EDF2</color>
-    <color name="dash_muted">#FF8B98A6</color>
-    <color name="dash_ok">#FF3DDC84</color>
-    <color name="dash_warn">#FFFFC107</color>
-    <color name="dash_alert">#FFFF5252</color>
+
+    <!-- Figma 디자인 토큰 -->
+    <color name="evacs_bg">#FFF2F4F6</color>
+    <color name="text_primary">#FF1C1B19</color>
+    <color name="text_secondary">#FF6E6A62</color>
+    <color name="text_tertiary">#FF9C978D</color>
+    <color name="blue_bg">#FFE3E9F5</color>
+    <color name="blue_text">#FF243B73</color>
+    <color name="amber_bg">#FFF5EAD3</color>
+    <color name="red_bg">#FFF8E4E0</color>
+    <color name="red">#FFC73E32</color>
+    <color name="alert_bg">#FFA8281E</color>
+    <color name="card_shadow">#FF1A2640</color>
+    <color name="divider">#14000000</color>
+    <color name="white_75">#BFFFFFFF</color>
+    <color name="white_22">#38FFFFFF</color>
+    <color name="white_16">#29FFFFFF</color>
 </resources>

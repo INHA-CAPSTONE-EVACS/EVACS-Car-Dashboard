@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 에셋 check.svg 변환본 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <path android:fillColor="#FF2F7D5A" android:pathData="M0.0,36.0a36.0,36.0 0 1,0 72.0,0a36.0,36.0 0 1,0 -72.0,0Z" />
+    <path android:pathData="M20.88 36.3024L32.3712 47.7936L51.12 24.2064" android:strokeColor="#FFFFFFFF" android:strokeWidth="5.04" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

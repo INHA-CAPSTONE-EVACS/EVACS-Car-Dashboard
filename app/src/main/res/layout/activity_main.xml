@@ -1,274 +1,502 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 차량 와이드 화면 기준 가로 대시보드 + 양보 알림 고대비 전체화면 오버레이 -->
+<!-- Figma Emulator 페이지(Wide/Narrow). 치수는 values(Narrow) / values-w1200dp(Wide)에서 고른다. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/dash_bg">
+    android:background="@color/evacs_bg">
 
+    <!-- 홈 / 상태 화면: 상단 헤더 + 콘텐츠 -->
     <LinearLayout
+        android:id="@+id/normalRoot"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:orientation="vertical">
 
-        <!-- 상단: 차량 프로필 / 접속 설정 -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/header_height"
+            android:background="@color/white"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/header_pad_h">
 
             <TextView
+                android:id="@+id/tvVehicleId"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="EVACS"
-                android:textColor="@color/dash_text"
-                android:textSize="28sp"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/header_id_text"
                 android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/etUrl"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="24dp"
-                android:layout_weight="2"
-                android:autofillHints="url"
-                android:hint="Gateway URL"
-                android:inputType="textUri"
-                android:textColor="@color/dash_text"
-                android:textColorHint="@color/dash_muted" />
-
-            <EditText
-                android:id="@+id/etVehicleId"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:autofillHints="name"
-                android:hint="vehicleId"
-                android:inputType="text"
-                android:textColor="@color/dash_text"
-                android:textColorHint="@color/dash_muted" />
-
-            <EditText
-                android:id="@+id/etVehicleType"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:autofillHints="name"
-                android:hint="NORMAL / EMERGENCY"
-                android:inputType="text"
-                android:textColor="@color/dash_text"
-                android:textColorHint="@color/dash_muted" />
-
-            <Button
-                android:id="@+id/btnConnect"
+            <TextView
+                android:id="@+id/tvVehicleType"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:text="시작" />
+                android:background="@drawable/bg_pill"
+                android:backgroundTint="@color/blue_bg"
+                android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="24dp"
+                android:paddingVertical="10dp"
+                android:textColor="@color/blue_text"
+                android:textSize="@dimen/header_chip_text" />
         </LinearLayout>
 
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="16dp"
             android:layout_weight="1"
-            android:orientation="horizontal">
+            android:padding="@dimen/content_pad">
 
-            <!-- 좌: 위치 송신 (LocationReporter 상태) -->
+            <!-- 홈: 상태 카드 + 큰 속도 카드 -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:id="@+id/homeGroup"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@color/dash_card"
-                android:orientation="vertical"
-                android:padding="20dp">
-
-                <TextView
-                    android:id="@+id/tvConnState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="● STOPPED"
-                    android:textColor="@color/dash_muted"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvCoords"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="--.------, ---.------"
-                    android:textColor="@color/dash_text"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvSpeed"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="속도 - m/s   방위 -°"
-                    android:textColor="@color/dash_text"
-                    android:textSize="22sp" />
-
-                <TextView
-                    android:id="@+id/tvMeta"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="측정시각 -"
-                    android:textColor="@color/dash_muted"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/tvAck"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:text="전송 0건 · sequence -"
-                    android:textColor="@color/dash_muted"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/tvLog"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginTop="14dp"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/dash_muted"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- 우: 알림 상태 + 긴급차량 경로 -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="16dp"
-                android:layout_weight="1"
-                android:background="@color/dash_card"
-                android:orientation="vertical"
-                android:padding="20dp">
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:elevation="2dp"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:outlineSpotShadowColor="@color/card_shadow"
+                    android:paddingHorizontal="@dimen/home_status_pad_h"
+                    android:paddingVertical="@dimen/home_status_pad_v">
+
+                    <ImageView
+                        android:layout_width="@dimen/home_icon"
+                        android:layout_height="@dimen/home_icon"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_check" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/home_status_gap"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="알림 받는 중"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/home_title"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHomeSubtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/home_subtitle" />
+                    </LinearLayout>
+
+                    <!-- Wide에서만 보인다. Narrow는 부제에 합쳐 표시한다. -->
+                    <LinearLayout
+                        android:id="@+id/homeMeta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="위치 공유"
+                            android:textColor="@color/text_tertiary"
+                            android:textSize="24sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="켜짐"
+                            android:textColor="@color/text_primary"
+                            android:textSize="30sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="@dimen/content_gap"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:outlineSpotShadowColor="@color/card_shadow"
+                    android:padding="@dimen/speed_pad">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="내 속도"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/speed_label" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:baselineAligned="true"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvHomeSpeed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/speed_number"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/speed_unit_gap"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="km/h"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/speed_unit" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 예외 상태: 큰 상태 카드 + 작은 속도 카드 -->
+            <LinearLayout
+                android:id="@+id/stateGroup"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/stateCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card"
+                    android:elevation="2dp"
+                    android:orientation="vertical"
+                    android:outlineSpotShadowColor="@color/card_shadow"
+                    android:padding="@dimen/state_pad">
+
+                    <ImageView
+                        android:id="@+id/ivStateIcon"
+                        android:layout_width="@dimen/state_icon"
+                        android:layout_height="@dimen/state_icon"
+                        android:importantForAccessibility="no" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/tvStateTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingMultiplier="1.1"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/state_title"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvStateSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/state_body_gap"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/state_subtitle" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="2dp"
+                        android:layout_marginTop="@dimen/state_divider_top"
+                        android:background="@color/divider" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/state_divider_bottom"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="위치 공유"
+                                android:textColor="@color/text_tertiary"
+                                android:textSize="@dimen/state_meta_label" />
+
+                            <TextView
+                                android:id="@+id/tvStateSharing"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/state_meta_value" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/state_meta_gap"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="마지막 갱신"
+                                android:textColor="@color/text_tertiary"
+                                android:textSize="@dimen/state_meta_label" />
+
+                            <TextView
+                                android:id="@+id/tvStateUpdated"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/state_meta_value" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/btnState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/state_button_top"
+                        android:background="@drawable/bg_button_red"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:paddingVertical="@dimen/state_button_pad_v"
+                        android:textColor="@color/white"
+                        android:textSize="@dimen/state_button_text"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/content_gap"
+                    android:background="@drawable/bg_card"
+                    android:baselineAligned="true"
+                    android:elevation="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:outlineSpotShadowColor="@color/card_shadow"
+                    android:paddingHorizontal="@dimen/small_speed_pad_h"
+                    android:paddingVertical="@dimen/small_speed_pad_v">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="양보 알림"
-                        android:textColor="@color/dash_text"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif-medium"
+                        android:text="내 속도"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/small_speed_label" />
+
+                    <TextView
+                        android:id="@+id/tvStateSpeed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:textStyle="bold"
+                        android:textSize="@dimen/small_speed_number" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="음성"
-                        android:textColor="@color/dash_muted"
-                        android:textSize="16sp" />
-
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/swTts"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true" />
+                        android:layout_marginStart="12dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="km/h"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/small_speed_unit" />
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvAlertState"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="수신 대기 중"
-                    android:textColor="@color/dash_ok"
-                    android:textSize="24sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvAlertDetail"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="-"
-                    android:textColor="@color/dash_text"
-                    android:textSize="18sp" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="18dp"
-                    android:background="@color/dash_muted" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:text="긴급차량 경로"
-                    android:textColor="@color/dash_text"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvRoute"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_weight="1"
-                    android:text="경로 수신 없음 (EMERGENCY 차량에만 전달)"
-                    android:textColor="@color/dash_muted"
-                    android:textSize="18sp" />
             </LinearLayout>
-        </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
-    <!-- YieldAlertPresenter가 띄우는 고대비 전체화면 -->
+    <!-- 양보 알림: 헤더 없이 전체 화면 -->
     <LinearLayout
-        android:id="@+id/alertOverlay"
+        android:id="@+id/alertRoot"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/dash_alert"
-        android:gravity="center"
-        android:orientation="vertical"
+        android:background="@color/alert_bg"
+        android:orientation="horizontal"
+        android:padding="@dimen/alert_pad"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tvOverlayDirection"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="⬆"
-            android:textColor="@color/white"
-            android:textSize="120sp"
-            android:textStyle="bold" />
+        <com.example.evasc.app.RoadView
+            android:id="@+id/roadView"
+            android:layout_width="@dimen/road_width"
+            android:layout_height="match_parent" />
 
-        <TextView
-            android:id="@+id/tvOverlayEta"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text=""
-            android:textColor="@color/white"
-            android:textSize="40sp"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="@dimen/alert_gap"
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tvOverlayMessage"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:paddingStart="60dp"
-            android:paddingEnd="60dp"
-            android:text="긴급차량 접근"
-            android:textColor="@color/white"
-            android:textSize="48sp"
-            android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill"
+                android:backgroundTint="@color/white_16"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="22dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="26dp"
+                android:paddingBottom="12dp">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_dot" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="긴급차량 접근 중"
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/badge_text"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvAlertDirection"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/alert_info_gap"
+                android:textColor="@color/white"
+                android:textSize="@dimen/direction_text"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/etaRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/alert_info_gap"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvAlertEta"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/eta_number"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="초 후 도착"
+                    android:textColor="@color/white_75"
+                    android:textSize="@dimen/eta_suffix" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/alert_info_gap"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="내 속도"
+                    android:textColor="@color/white_75"
+                    android:textSize="@dimen/alert_speed_label" />
+
+                <TextView
+                    android:id="@+id/tvAlertSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/alert_speed_number"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:text="km/h"
+                    android:textColor="@color/white_75"
+                    android:textSize="@dimen/alert_speed_unit" />
+            </LinearLayout>
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/actionCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/action_min_height"
+                android:orientation="horizontal"
+                android:paddingHorizontal="@dimen/action_pad_h"
+                android:paddingVertical="@dimen/action_pad_v">
+
+                <ImageView
+                    android:id="@+id/ivAction"
+                    android:layout_width="@dimen/action_icon"
+                    android:layout_height="@dimen/action_icon"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/tvAction"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/action_gap"
+                    android:layout_weight="1"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/action_text"
+                    android:textStyle="bold"
+                    android:lineBreakWordStyle="phrase" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/alertProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="10dp"
+                android:layout_marginTop="@dimen/alert_info_gap"
+                android:max="1000"
+                android:progressDrawable="@drawable/alert_progress" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

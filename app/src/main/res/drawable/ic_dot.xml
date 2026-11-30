@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 에셋 dot.svg 변환본 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp" android:height="14dp"
+    android:viewportWidth="14" android:viewportHeight="14">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0.0,7.0a7.0,7.0 0 1,0 14.0,0a7.0,7.0 0 1,0 -14.0,0Z" />
+</vector>

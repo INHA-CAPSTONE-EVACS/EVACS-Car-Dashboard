@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 에셋 arrow_right.svg 변환본 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="45dp" android:height="47dp"
+    android:viewportWidth="45" android:viewportHeight="47">
+    <path android:pathData="M3.5 23.5H41.5M19.5 43.5L41.5 23.5L19.5 3.50002" android:strokeColor="#FFFFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

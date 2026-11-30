@@ -1,18 +1,28 @@
 package com.example.evasc
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.example.evasc.app.AlertSpeaker
-import com.example.evasc.app.EmergencyRouteView
 import com.example.evasc.app.VehicleBootstrap
 import com.example.evasc.app.YieldAlertPresenter
 import com.example.evasc.core.ClientStatus
-import com.example.evasc.core.LocationUpdateDto
+import com.example.evasc.core.ServerEvent
 import com.example.evasc.core.VehicleLocation
 import com.example.evasc.core.VehicleProfile
 import com.example.evasc.databinding.ActivityMainBinding
@@ -21,151 +31,325 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.Instant
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
- * 차량 대시보드 화면.
+ * 차량 대시보드 화면(Figma Emulator 페이지).
  * 상세설계서의 모바일 클라이언트 구성을 그대로 따른다:
  * MobileBootstrap → VehicleBootstrap, DeviceLocationProvider → VehicleLocationProvider,
  * ReactNativeWsTransport → SocketIoWsTransport, 나머지(ClientRuntime/LocationReporter/
  * EvacsWsClient/AlertHandler)는 com.example.evasc.core에 그대로 둔다.
+ *
+ * 화면은 홈 / 예외 상태 / 양보 알림 세 가지이고, 긴급차량도 같은 홈을 쓴다.
+ * Wide/Narrow는 실제 앱 창 폭으로 고른다(values-w1200dp). 창 크기가 바뀌어도 액티비티를
+ * 다시 만들지 않고(연결 유지) 레이아웃만 다시 붙인다.
  */
 class MainActivity : AppCompatActivity() {
 
+    private enum class Screen { HOME, CONNECTING, RECONNECTING, PERMISSION, NO_GPS }
+
     private lateinit var binding: ActivityMainBinding
     private lateinit var speaker: AlertSpeaker
-    private lateinit var presenter: YieldAlertPresenter
-    private lateinit var routeView: EmergencyRouteView
     private lateinit var bootstrap: VehicleBootstrap
+    private lateinit var url: String
+    private lateinit var profile: VehicleProfile
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val logLines = ArrayDeque<String>()
-    private var sentCount = 0
+    private val handler = Handler(Looper.getMainLooper())
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { granted ->
-        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] != true) {
-            log("위치 권한 거부됨 — 위치 송신 불가")
+    private var status = ClientStatus.STOPPED
+    private var lastLocation: VehicleLocation? = null
+    private var lastFixAtMs = 0L
+    private var lastSentAtMs = 0L
+    private var alert: ServerEvent.YieldAlertIssued? = null
+    private var alertShownAtMs = 0L
+
+    /** 상대 시간·GPS 끊김은 1초, 알림 만료 막대는 0.1초마다 다시 그린다. */
+    private val ticker = object : Runnable {
+        override fun run() {
+            render()
+            handler.postDelayed(this, if (alert != null) 100L else 1000L)
         }
     }
 
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { startIfReady() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        binding.etUrl.setText(DEFAULT_URL)
-        binding.etVehicleId.setText(DEFAULT_VEHICLE_ID)
-        binding.etVehicleType.setText(DEFAULT_VEHICLE_TYPE)
+        // 접속 정보는 기본값을 쓰고, 필요하면 `adb shell am start ... --es url ... --es vehicleId ...`로 바꾼다.
+        // 이 Activity는 외부에 노출(런처)되므로, 다른 앱이 url을 바꿔 위치를 빼가지 못하게 디버그 빌드에서만 허용한다.
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        fun extra(key: String) = if (debuggable) intent.getStringExtra(key) else null
+        url = extra(EXTRA_URL) ?: DEFAULT_URL
+        profile = VehicleProfile(
+            vehicleId = extra(EXTRA_VEHICLE_ID) ?: DEFAULT_VEHICLE_ID,
+            vehicleType = (extra(EXTRA_VEHICLE_TYPE) ?: DEFAULT_VEHICLE_TYPE).uppercase(),
+        )
 
         speaker = AlertSpeaker(this)
-        binding.swTts.setOnCheckedChangeListener { _, checked -> speaker.enabled = checked }
-
-        presenter = YieldAlertPresenter(
-            overlay = binding.alertOverlay,
-            direction = binding.tvOverlayDirection,
-            eta = binding.tvOverlayEta,
-            message = binding.tvOverlayMessage,
-            stateLabel = binding.tvAlertState,
-            detailLabel = binding.tvAlertDetail,
+        val presenter = YieldAlertPresenter(
             speaker = speaker,
             runOnUi = { block -> runOnUiThread(block) },
+            onShow = { a ->
+                // 새 알림이거나 버전이 바뀌면 만료 막대를 처음부터 센다.
+                if (a != alert) alertShownAtMs = System.currentTimeMillis()
+                alert = a
+                restartTicker()
+            },
+            onDismiss = {
+                alert = null
+                restartTicker()
+            },
         )
-        routeView = EmergencyRouteView(binding.tvRoute) { block -> runOnUiThread(block) }
-
         bootstrap = VehicleBootstrap(
             context = applicationContext,
             scope = scope,
             presenter = presenter,
-            routeView = routeView,
             hasLocationPermission = ::hasLocationPermission,
-            onStatus = { status -> runOnUiThread { renderStatus(status) } },
-            onLocation = { location -> runOnUiThread { renderLocation(location) } },
-            onSent = { dto -> runOnUiThread { renderSent(dto) } },
-            onError = { e -> runOnUiThread { log("오류: ${e.message}") } },
+            onStatus = { s -> runOnUiThread { status = s; render() } },
+            onLocation = { l ->
+                runOnUiThread {
+                    lastLocation = l
+                    lastFixAtMs = System.currentTimeMillis()
+                    render()
+                }
+            },
+            onSent = { runOnUiThread { lastSentAtMs = System.currentTimeMillis() } },
+            onError = { e -> Log.w(TAG, "client error: ${e.message}") },
         )
 
-        binding.btnConnect.setOnClickListener { toggle() }
-
-        if (!hasLocationPermission()) {
+        inflate()
+        if (hasLocationPermission()) {
+            startIfReady()
+        } else {
             permissionLauncher.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             )
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        inflate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 설정 화면에서 권한을 켜고 돌아온 경우
+        startIfReady()
+        restartTicker()
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(ticker)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        handler.removeCallbacks(ticker)
         scope.launch { bootstrap.shutdown() }
         speaker.shutdown()
         scope.cancel()
         super.onDestroy()
     }
 
-    private fun toggle() {
-        if (bootstrap.isRunning) {
-            scope.launch {
-                bootstrap.shutdown()
-                renderStatus(ClientStatus.STOPPED)
-                log("사용자 요청으로 종료")
-            }
-            return
+    /** 현재 창 폭에 맞는 리소스(Wide/Narrow)로 레이아웃을 붙인다. */
+    private fun inflate() {
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        binding.tvVehicleId.text = profile.vehicleId
+        binding.tvVehicleType.text = when (profile.vehicleType) {
+            "NORMAL" -> "일반차량"
+            "EMERGENCY" -> "긴급차량"
+            else -> profile.vehicleType
         }
-        val url = binding.etUrl.text.toString().trim()
-        val vehicleId = binding.etVehicleId.text.toString().trim()
-        val vehicleType = binding.etVehicleType.text.toString().trim().uppercase()
-        if (url.isEmpty() || vehicleId.isEmpty() || vehicleType.isEmpty()) {
-            Toast.makeText(this, "URL / vehicleId / vehicleType을 입력하세요", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val wide = resources.getBoolean(R.bool.is_wide)
+        binding.homeMeta.visibility = if (wide) View.VISIBLE else View.GONE
+        binding.tvHomeSubtitle.text = if (wide) "지금은 양보 알림이 없어요" else "양보 알림 없음 · 위치 공유 켜짐"
+        render()
+    }
+
+    private fun startIfReady() {
+        if (!hasLocationPermission() || bootstrap.isRunning) return
         // 설계서: 일반 1Hz, 긴급 5~10Hz
-        val intervalMs = if (vehicleType == "EMERGENCY") 200L else 1000L
-        log("시작: $vehicleId($vehicleType) → $url, ${intervalMs}ms 주기")
+        val intervalMs = if (profile.vehicleType == "EMERGENCY") 200L else 1000L
         scope.launch {
-            runCatching { bootstrap.bootstrap(url, VehicleProfile(vehicleId, vehicleType), intervalMs) }
-                .onFailure { log("시작 실패: ${it.message}") }
+            runCatching { bootstrap.bootstrap(url, profile, intervalMs) }
+                .onFailure { Log.w(TAG, "시작 실패: ${it.message}") }
         }
+    }
+
+    private fun openPermissionSettings() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        )
     }
 
     private fun hasLocationPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    private fun renderStatus(status: ClientStatus) {
-        val color = when (status) {
-            ClientStatus.CONNECTED -> R.color.dash_ok
-            ClientStatus.CONNECTING, ClientStatus.RECONNECTING -> R.color.dash_warn
-            ClientStatus.STOPPED -> R.color.dash_muted
+    private fun restartTicker() {
+        handler.removeCallbacks(ticker)
+        ticker.run()
+    }
+
+    private fun render() {
+        if (!::binding.isInitialized) return
+        val now = System.currentTimeMillis()
+        // 내 속도는 GPS speedMps로만 계산한다. 최근 위치가 없으면 "–".
+        val fix = lastLocation?.takeIf { now - lastFixAtMs <= GPS_STALE_MS }
+        val speed = fix?.let { (it.speedMps * 3.6).roundToInt().toString() }
+
+        val a = alert
+        binding.alertRoot.visibility = if (a != null) View.VISIBLE else View.GONE
+        binding.normalRoot.visibility = if (a != null) View.GONE else View.VISIBLE
+        if (a != null) {
+            binding.roadView.setSpeed(fix?.speedMps)
+            renderAlert(a, speed, now)
+            return
         }
-        binding.tvConnState.text = "● $status"
-        binding.tvConnState.setTextColor(ContextCompat.getColor(this, color))
-        binding.btnConnect.text = if (bootstrap.isRunning) "종료" else "시작"
-        log("상태 $status")
+
+        val screen = when {
+            !hasLocationPermission() -> Screen.PERMISSION
+            status == ClientStatus.RECONNECTING -> Screen.RECONNECTING
+            status != ClientStatus.CONNECTED -> Screen.CONNECTING
+            fix == null -> Screen.NO_GPS
+            else -> Screen.HOME
+        }
+        binding.homeGroup.visibility = if (screen == Screen.HOME) View.VISIBLE else View.GONE
+        binding.stateGroup.visibility = if (screen == Screen.HOME) View.GONE else View.VISIBLE
+        if (screen == Screen.HOME) {
+            binding.tvHomeSpeed.text = speed
+            return
+        }
+
+        when (screen) {
+            Screen.RECONNECTING -> state(
+                R.color.amber_bg, R.drawable.ic_state_reconnect,
+                "다시 연결하는 중", "관제 서버와 연결이 끊겼어요", "일시 중지",
+            )
+            Screen.PERMISSION -> state(
+                R.color.red_bg, R.drawable.ic_state_permission,
+                "위치 권한이 꺼져 있어요", "위치를 보내지 못해 양보 알림을 받을 수 없어요", "꺼짐",
+                button = "권한 설정 열기" to ::openPermissionSettings,
+            )
+            // [추가안] 설계서에 없는 상태. Figma 추가안대로 구현했다.
+            Screen.CONNECTING -> state(
+                R.color.blue_bg, R.drawable.ic_state_connecting,
+                "관제 서버에 연결하는 중", "연결되면 양보 알림을 받을 수 있어요", "준비 중",
+            )
+            // [추가안] 설계서에 없는 상태. 최근 GPS_STALE_MS 안에 위치가 한 번도 안 들어온 경우.
+            Screen.NO_GPS -> state(
+                R.color.amber_bg, R.drawable.ic_state_gps,
+                "위치를 찾는 중이에요", "GPS 신호가 잡히면 위치 공유를 시작해요", "대기 중",
+            )
+            Screen.HOME -> Unit
+        }
+        binding.tvStateUpdated.text = relativeTime(now, lastSentAtMs)
+        binding.tvStateSpeed.text = speed ?: "–"
+        binding.tvStateSpeed.setTextColor(
+            ContextCompat.getColor(this, if (speed != null) R.color.text_primary else R.color.text_tertiary)
+        )
     }
 
-    private fun renderLocation(location: VehicleLocation) {
-        binding.tvCoords.text = String.format("%.6f, %.6f", location.latitude, location.longitude)
-        binding.tvSpeed.text = String.format("속도 %.1f m/s   방위 %.0f°", location.speedMps, location.headingDegrees)
-        binding.tvMeta.text = "측정시각 ${location.measuredAt}  ·  provider=${location.provider}"
+    private fun state(
+        @ColorRes bg: Int,
+        @DrawableRes icon: Int,
+        title: String,
+        subtitle: String,
+        sharing: String,
+        button: Pair<String, () -> Unit>? = null,
+    ) {
+        binding.stateCard.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, bg))
+        binding.ivStateIcon.setImageResource(icon)
+        binding.tvStateTitle.text = title
+        binding.tvStateSubtitle.text = subtitle
+        binding.tvStateSharing.text = sharing
+        binding.btnState.visibility = if (button != null) View.VISIBLE else View.GONE
+        binding.btnState.text = button?.first
+        binding.btnState.setOnClickListener(button?.let { (_, action) -> View.OnClickListener { action() } })
     }
 
-    private fun renderSent(dto: LocationUpdateDto) {
-        sentCount++
-        binding.tvAck.text = "전송 ${sentCount}건 · sequence ${dto.sequence} ACCEPTED"
+    private fun renderAlert(a: ServerEvent.YieldAlertIssued, speed: String?, now: Long) {
+        // 기존 프로토콜 값(BEHIND/AHEAD)을 화면용 값으로 맞춘다.
+        val direction = when (val d = a.approachDirection?.uppercase()) {
+            "BEHIND" -> "REAR"
+            "AHEAD" -> "FRONT"
+            else -> d
+        }
+        val action = a.recommendedAction?.uppercase()
+        binding.roadView.setScene(direction, action)
+
+        val directionLabel = DIRECTION_LABELS[direction]
+        binding.tvAlertDirection.visibility = if (directionLabel != null) View.VISIBLE else View.GONE
+        binding.tvAlertDirection.text = directionLabel
+
+        // 서버 ETA는 이 버전을 받은 시점 기준이다. 받은 뒤 흐른 시간만큼 줄여 보여준다.
+        val eta = a.etaSeconds
+        binding.roadView.setApproach(eta, alertShownAtMs)
+        val remaining = eta?.let { ceil(it - (now - alertShownAtMs) / 1000.0).toInt().coerceAtLeast(0) }
+        binding.etaRow.visibility = if (remaining != null) View.VISIBLE else View.GONE
+        binding.tvAlertEta.text = remaining?.toString()
+        binding.tvAlertSpeed.text = speed ?: "–"
+
+        // 알려진 권장 행동이면 아이콘+정해진 문구, 아니면 기존처럼 서버가 보낸 message를 보여준다.
+        val actionUi = ACTIONS[action]
+        val actionText = actionUi?.second ?: a.message
+        binding.actionCard.visibility = if (actionText != null) View.VISIBLE else View.GONE
+        binding.ivAction.visibility = if (actionUi != null) View.VISIBLE else View.GONE
+        actionUi?.let { binding.ivAction.setImageResource(it.first) }
+        binding.tvAction.text = actionText
+
+        // 만료 막대: 이 버전을 받은 시점부터 expiresAt까지 남은 비율
+        val expiresAt = runCatching { Instant.parse(a.expiresAt).toEpochMilli() }.getOrNull()
+        val total = expiresAt?.minus(alertShownAtMs)
+        binding.alertProgress.progress = if (expiresAt != null && total != null && total > 0) {
+            (((expiresAt - now).toDouble() / total).coerceIn(0.0, 1.0) * 1000).toInt()
+        } else 0
     }
 
-    private fun log(line: String) {
-        val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-        logLines.addFirst("[$stamp] $line")
-        while (logLines.size > 12) logLines.removeLast()
-        binding.tvLog.text = logLines.joinToString("\n")
+    private fun relativeTime(now: Long, at: Long): String {
+        if (at == 0L) return "없음"
+        val sec = ((now - at) / 1000).coerceAtLeast(0)
+        return when {
+            sec < 60 -> "${sec}초 전"
+            sec < 3600 -> "${sec / 60}분 전"
+            else -> "${sec / 3600}시간 전"
+        }
     }
 
     companion object {
+        private const val TAG = "MainActivity"
+        const val EXTRA_URL = "url"
+        const val EXTRA_VEHICLE_ID = "vehicleId"
+        const val EXTRA_VEHICLE_TYPE = "vehicleType"
+
         /** 에뮬레이터에서 호스트 PC는 10.0.2.2. evacs-ws-server 기본 포트는 8080. */
         private const val DEFAULT_URL = "http://10.0.2.2:8080"
         private const val DEFAULT_VEHICLE_ID = "EVASC-AVD-01"
         private const val DEFAULT_VEHICLE_TYPE = "NORMAL"
+
+        /** GPS 갱신 주기(1초)의 5배 동안 위치가 없으면 "GPS 신호 없음"으로 본다. */
+        private const val GPS_STALE_MS = 5_000L
+
+        private val DIRECTION_LABELS = mapOf(
+            "FRONT" to "전방에서 접근",
+            "REAR" to "후방에서 접근",
+            "REAR_LEFT" to "후방 좌측에서 접근",
+            "REAR_RIGHT" to "후방 우측에서 접근",
+            "LEFT" to "좌측에서 접근",
+            "RIGHT" to "우측에서 접근",
+        )
+
+        private val ACTIONS = mapOf(
+            "CLEAR_INTERSECTION_FIRST" to (R.drawable.ic_action_up to "교차로를 먼저 통과하세요"),
+            "MOVE_RIGHT_WHEN_SAFE" to (R.drawable.ic_action_right to "안전할 때 우측으로 이동하세요"),
+            "YIELD_WHEN_SAFE" to (R.drawable.ic_action_right to "안전할 때 양보하세요"),
+        )
     }
 }

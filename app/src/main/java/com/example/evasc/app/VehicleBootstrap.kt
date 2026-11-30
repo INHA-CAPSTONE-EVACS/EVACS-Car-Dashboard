@@ -20,7 +20,6 @@ class VehicleBootstrap(
     private val context: Context,
     private val scope: CoroutineScope,
     private val presenter: YieldAlertPresenter,
-    private val routeView: EmergencyRouteView,
     private val hasLocationPermission: () -> Boolean,
     private val onStatus: (ClientStatus) -> Unit,
     private val onLocation: (VehicleLocation) -> Unit,
@@ -53,7 +52,6 @@ class VehicleBootstrap(
 
         // 3. 구독 등록 (서버 연결 전에 등록해 초기 알림을 놓치지 않는다)
         presenter.bind(rt)
-        routeView.bind(rt)
         rt.onStatusChange(onStatus)
         rt.onLocationSent(onSent)
         source.subscribe(onLocation)
@@ -70,7 +68,6 @@ class VehicleBootstrap(
     /** 앱 종료·로그아웃 시 구독 해제 후 Runtime 정리. */
     suspend fun shutdown() {
         presenter.unbind()
-        routeView.unbind()
         runtime?.dispose()
         runtime = null
         provider = null

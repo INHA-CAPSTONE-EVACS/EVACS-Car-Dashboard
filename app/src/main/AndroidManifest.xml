@@ -27,8 +27,10 @@
             android:name="com.android.automotive"
             android:resource="@xml/automotive_app_desc" />
 
+        <!-- 창 크기(Wide/Narrow) 변경 시 재생성하지 않고 MainActivity가 레이아웃만 다시 붙인다(연결 유지). -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
             android:screenOrientation="landscape"
             tools:ignore="LockedOrientationActivity">

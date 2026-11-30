@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wide 레이아웃 치수(Figma Wide 프레임 1682×1210 = 에뮬레이터 실측 앱 창). -->
+<resources>
+    <bool name="is_wide">true</bool>
+
+    <dimen name="home_status_pad_h">44dp</dimen>
+    <dimen name="home_status_pad_v">36dp</dimen>
+    <dimen name="home_status_gap">28dp</dimen>
+    <dimen name="home_icon">72dp</dimen>
+    <dimen name="home_title">40sp</dimen>
+    <dimen name="home_subtitle">28sp</dimen>
+    <dimen name="speed_pad">56dp</dimen>
+    <dimen name="speed_label">36sp</dimen>
+    <dimen name="speed_number">460sp</dimen>
+    <dimen name="speed_unit">56sp</dimen>
+
+    <dimen name="state_pad">56dp</dimen>
+    <dimen name="state_icon">128dp</dimen>
+    <dimen name="state_body_gap">16dp</dimen>
+    <dimen name="state_title">72sp</dimen>
+    <dimen name="state_subtitle">34sp</dimen>
+    <dimen name="state_divider_top">20dp</dimen>
+    <dimen name="state_divider_bottom">8dp</dimen>
+    <dimen name="state_meta_gap">72dp</dimen>
+    <dimen name="state_meta_label">28sp</dimen>
+    <dimen name="state_meta_value">38sp</dimen>
+    <dimen name="state_button_text">36sp</dimen>
+    <dimen name="state_button_pad_v">30dp</dimen>
+    <dimen name="state_button_top">20dp</dimen>
+    <dimen name="small_speed_pad_h">56dp</dimen>
+    <dimen name="small_speed_pad_v">32dp</dimen>
+    <dimen name="small_speed_label">34sp</dimen>
+    <dimen name="small_speed_number">100sp</dimen>
+    <dimen name="small_speed_unit">36sp</dimen>
+
+    <dimen name="alert_pad">56dp</dimen>
+    <dimen name="alert_gap">56dp</dimen>
+    <dimen name="road_width">760dp</dimen>
+    <dimen name="alert_info_gap">28dp</dimen>
+    <dimen name="badge_text">30sp</dimen>
+    <dimen name="direction_text">60sp</dimen>
+    <dimen name="eta_number">280sp</dimen>
+    <dimen name="eta_suffix">52sp</dimen>
+    <dimen name="alert_speed_label">40sp</dimen>
+    <dimen name="alert_speed_number">96sp</dimen>
+    <dimen name="alert_speed_unit">40sp</dimen>
+    <dimen name="action_min_height">196dp</dimen>
+    <dimen name="action_pad_h">36dp</dimen>
+    <dimen name="action_pad_v">0dp</dimen>
+    <dimen name="action_gap">28dp</dimen>
+    <dimen name="action_icon">104dp</dimen>
+    <dimen name="action_text">48sp</dimen>
+</resources>

@@ -69,6 +69,7 @@ sealed interface ServerEvent {
         val message: String? get() = details?.optString("message")?.takeIf { it.isNotBlank() }
         val approachDirection: String? get() = details?.optString("approachDirection")?.takeIf { it.isNotBlank() }
         val etaSeconds: Int? get() = details?.optInt("etaSeconds", -1)?.takeIf { it >= 0 }
+        val recommendedAction: String? get() = details?.optString("recommendedAction")?.takeIf { it.isNotBlank() }
     }
 
     data class YieldAlertCleared(val alertId: String) : ServerEvent
