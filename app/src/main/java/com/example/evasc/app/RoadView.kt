@@ -23,7 +23,11 @@ import com.example.evasc.R
  * 움직임(시스템 애니메이션이 꺼져 있으면 차선·경광등은 멈추고 긴급차량 위치만 갱신한다):
  * - 차선 점선이 GPS 속도에 비례해 아래로 흘러 내 차가 달리는 것처럼 보인다.
  * - 긴급차량은 서버 etaSeconds를 받은 시점부터 줄어드는 남은 시간에 맞춰 내 차 쪽으로 다가온다.
+ *   ETA 0이 지나면 멈추지 않고 가속해 내 차를 지나 화면 위로 빠져나간다.
+ *   같은 차선(후방)이면 내 차와 겹치지 않게 다가오는 도중 왼쪽 차선으로 비켜 추월한다.
  * - 긴급차량 경광등이 빨강/파랑으로 번갈아 깜빡인다.
+ * - 권장 행동이 있으면 반투명한 내 차가 목표 위치로 옮겨 가는 모습을 반복해 이동을 제안하고, 화살표가 깜빡인다.
+ *   실제 내 차 위치는 알 수 없으므로 내 차 자체는 움직이지 않는다.
  */
 class RoadView @JvmOverloads constructor(
     context: Context,
@@ -69,9 +73,9 @@ class RoadView @JvmOverloads constructor(
 
     /** etaSeconds는 baseMs 시점의 남은 시간. 이후 경과 시간만큼 줄여서 긴급차량 위치를 정한다. */
     fun setApproach(etaSeconds: Int?, baseMs: Long) {
-        if (etaSeconds == this.etaSeconds && baseMs == etaBaseMs) return
         this.etaSeconds = etaSeconds
         etaBaseMs = baseMs
+        // 시스템 애니메이션이 꺼져 있으면 프레임 루프가 없으므로 호출(0.1초 주기)마다 다시 그린다.
         invalidate()
     }
 
@@ -106,6 +110,10 @@ class RoadView @JvmOverloads constructor(
 
         val crossing = action == "CLEAR_INTERSECTION_FIRST"
         val myY = if (crossing) g.myYCrossing else g.myY
+        // 제안 반복 주기 안의 위치(0~1). 애니메이션이 꺼져 있으면 제안 동작 없이 정지 화면.
+        val cycle = if (animate) (now % SUGGEST_MS) / SUGGEST_MS.toFloat() else -1f
+        val arrowAlpha = if (cycle < 0f) 255 else (155 + 100 * kotlin.math.cos(2 * Math.PI * cycle)).toInt()
+        var ghost: FloatArray? = null
 
         if (crossing) {
             fill.color = INTERSECTION
@@ -119,31 +127,52 @@ class RoadView @JvmOverloads constructor(
                 (g.myX + g.carW / 2 - 23.5f).toInt(), (g.arrowUpY - 3.5f).toInt(),
                 (g.myX + g.carW / 2 + 23.5f).toInt(), (g.arrowUpY - 3.5f + 63f).toInt(),
             )
+            arrowUp.alpha = arrowAlpha
             arrowUp.draw(canvas)
+            ghost = floatArrayOf(g.myX, myY, g.myX, g.targetYCrossing)
         } else if (action == "MOVE_RIGHT_WHEN_SAFE") {
             drawTarget(canvas, g.rightX, myY)
             // 내 차 오른쪽 끝과 우측 차선 사이 가운데, 차 높이 중앙
             val cx = (g.myX + g.carW + g.rightX) / 2
             val cy = myY + g.carH / 2
             arrowRight.setBounds((cx - 22.5f).toInt(), (cy - 23.5f).toInt(), (cx + 22.5f).toInt(), (cy + 23.5f).toInt())
+            arrowRight.alpha = arrowAlpha
             arrowRight.draw(canvas)
+            ghost = floatArrayOf(g.myX, myY, g.rightX, myY)
         }
+        ghost?.takeIf { cycle >= 0f }?.let { drawSuggestion(canvas, it, cycle) }
 
-        // 남은 시간 APPROACH_SEC초 이상이면 출발 위치, 0초면 도착 위치. ETA가 없으면 출발 위치에 둔다.
         val remaining = etaSeconds?.let { it - (now - etaBaseMs) / 1000f }
-        val t = remaining?.let { 1f - (it / APPROACH_SEC).coerceIn(0f, 1f) } ?: 0f
         val behindY = myY + g.carH + g.stopGap
-        fun lerp(a: Float, b: Float) = a + (b - a) * t
+
+        /**
+         * 남은 시간 APPROACH_SEC초 이상이면 출발 위치, 0초면 도착 위치까지 일정 속도로 다가온다.
+         * 0초 이후에는 같은 속도에서 가속해 위로 지나간다. ETA가 없으면 출발 위치에 둔다.
+         */
+        fun travel(startY: Float, endY: Float): Float {
+            if (remaining == null) return startY
+            if (remaining >= 0f) return startY + (endY - startY) * (1f - (remaining / APPROACH_SEC).coerceIn(0f, 1f))
+            val tau = -remaining
+            val v0 = (startY - endY) / APPROACH_SEC
+            return endY - v0 * tau - 0.5f * PASS_ACCEL * g.carScale * tau * tau
+        }
 
         // 서버가 준 접근 방향에만 긴급차량을 그린다. 모르는 값이면 그리지 않는다.
         val ev = when (direction) {
-            "REAR" -> g.myX to lerp(g.rearY, behindY)
-            "REAR_LEFT" -> g.leftX to lerp(g.rearDiagonalY, behindY)
-            "REAR_RIGHT" -> g.rightX to lerp(g.rearDiagonalY, behindY)
-            "LEFT" -> g.leftX to lerp(g.rearY, myY)
-            "RIGHT" -> g.rightX to lerp(g.rearY, myY)
+            "REAR" -> {
+                val y = travel(g.rearY, behindY)
+                // 내 차 뒤 범퍼에 닿기 전에 왼쪽 차선으로 차선 변경을 끝낸다.
+                val swerveEnd = myY + g.carH
+                val swerveStart = behindY + g.carH / 2
+                val f = ((swerveStart - y) / (swerveStart - swerveEnd)).coerceIn(0f, 1f)
+                g.myX + (g.leftX - g.myX) * (f * f * (3f - 2f * f)) to y
+            }
+            "REAR_LEFT" -> g.leftX to travel(g.rearDiagonalY, behindY)
+            "REAR_RIGHT" -> g.rightX to travel(g.rearDiagonalY, behindY)
+            "LEFT" -> g.leftX to travel(g.rearY, myY)
+            "RIGHT" -> g.rightX to travel(g.rearY, myY)
             else -> null
-        }
+        }?.takeIf { (_, y) -> y + g.labelOffset + g.carH > 0f } // 라벨까지 화면 위로 빠져나가면 그리지 않는다.
         val flash = !animate || (now / FLASH_MS) % 2 == 0L
         ev?.let { (x, y) -> drawCar(canvas, x, y, emergency = true, redOn = flash, blueOn = !animate || !flash) }
         drawCar(canvas, g.myX, myY, emergency = false)
@@ -158,6 +187,25 @@ class RoadView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         lastFrameMs = 0L
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * 반투명한 내 차가 from → to로 옮겨 간다. 주기 앞 20%는 나타나고, 20~75%는 이동, 이후 목표 위치에서 사라진다.
+     * (fromX, fromY, toX, toY)
+     */
+    private fun drawSuggestion(canvas: Canvas, p: FloatArray, cycle: Float) {
+        val alpha = when {
+            cycle < 0.2f -> cycle / 0.2f
+            cycle < 0.75f -> 1f
+            else -> 1f - (cycle - 0.75f) / 0.25f
+        }
+        val m = ((cycle - 0.2f) / 0.55f).coerceIn(0f, 1f)
+        val e = m * m * (3f - 2f * m)
+        val x = p[0] + (p[2] - p[0]) * e
+        val y = p[1] + (p[3] - p[1]) * e
+        val layer = canvas.saveLayerAlpha(x - 20f, y - 20f, x + g.carW + 20f, y + g.carH + 20f, (alpha * SUGGEST_ALPHA).toInt())
+        drawCar(canvas, x, y, emergency = false)
+        canvas.restoreToCount(layer)
     }
 
     private fun drawTarget(canvas: Canvas, x: Float, y: Float) {
@@ -278,9 +326,14 @@ class RoadView @JvmOverloads constructor(
         const val DASH_PERIOD = DASH * 2
         /** Figma 1·5 프레임(15초)이 출발 위치. */
         const val APPROACH_SEC = 15f
+        /** ETA 0 이후 지나갈 때 가속도(Wide 단위/초²). 약 2.5초 만에 화면 위로 빠져나간다. */
+        const val PASS_ACCEL = 280f
         const val LANE_PX_PER_MPS = 12.0
         const val LANE_MAX_PX_PER_SEC = 400.0
         const val FLASH_MS = 350L
+        /** 이동 제안 한 번의 길이와 반투명 차의 최대 불투명도(0~255). */
+        const val SUGGEST_MS = 2000L
+        const val SUGGEST_ALPHA = 140
 
         val WIDE = Geometry(
             width = 760f, laneCenters = listOf(295f, 465f), carScale = 1f,
