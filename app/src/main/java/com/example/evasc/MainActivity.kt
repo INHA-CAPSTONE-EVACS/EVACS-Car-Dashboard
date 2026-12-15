@@ -1,7 +1,10 @@
 package com.example.evasc
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -31,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.time.Instant
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -66,6 +70,10 @@ class MainActivity : AppCompatActivity() {
     private var alert: ServerEvent.YieldAlertIssued? = null
     private var alertShownAtMs = 0L
 
+    /** 디버그 전용 데모 모드(`--es demo true`): 백엔드·GPS 없이 목데이터 알림을 돌린다. */
+    private var demo = false
+    private var demoIndex = 0
+
     /** 상대 시간·GPS 끊김은 1초, 알림 만료 막대는 0.1초마다 다시 그린다. */
     private val ticker = object : Runnable {
         override fun run() {
@@ -73,6 +81,9 @@ class MainActivity : AppCompatActivity() {
             handler.postDelayed(this, if (alert != null) 100L else 1000L)
         }
     }
+
+    private lateinit var demoStep: Runnable
+    private lateinit var demoReceiver: BroadcastReceiver
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -85,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         fun extra(key: String) = if (debuggable) intent.getStringExtra(key) else null
         url = extra(EXTRA_URL) ?: DEFAULT_URL
+        demo = extra(EXTRA_DEMO) == "true"
         profile = VehicleProfile(
             vehicleId = extra(EXTRA_VEHICLE_ID) ?: DEFAULT_VEHICLE_ID,
             vehicleType = (extra(EXTRA_VEHICLE_TYPE) ?: DEFAULT_VEHICLE_TYPE).uppercase(),
@@ -123,7 +135,37 @@ class MainActivity : AppCompatActivity() {
         )
 
         inflate()
-        if (hasLocationPermission()) {
+        if (demo) {
+            status = ClientStatus.CONNECTED
+            demoStep = Runnable {
+                val d = DEMO_ALERTS[demoIndex++ % DEMO_ALERTS.size]
+                presenter.showAlert(d.toAlert("demo-$demoIndex"))
+                handler.postDelayed({
+                    presenter.dismiss("demo-$demoIndex")
+                    handler.postDelayed(demoStep, DEMO_GAP_MS)
+                }, d.ttlSec * 1000L)
+            }
+            handler.postDelayed(demoStep, DEMO_GAP_MS)
+            // adb로 알림 직접 쏘기. 자동 순환은 멈춘다.
+            demoReceiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    handler.removeCallbacksAndMessages(null)
+                    val d = DemoAlert(
+                        i.getStringExtra("dir") ?: "REAR",
+                        i.getStringExtra("action") ?: "YIELD_WHEN_SAFE",
+                        i.getIntExtra("eta", 10).coerceIn(0, 120),
+                        i.getIntExtra("ttl", 15).coerceIn(1, 120),
+                    )
+                    presenter.showAlert(d.toAlert("demo-adb"))
+                    handler.postDelayed({ presenter.dismiss("demo-adb") }, d.ttlSec * 1000L)
+                }
+            }
+            // DUMP 권한은 adb shell만 가진다. 다른 앱이 보낸 broadcast는 받지 않는다.
+            ContextCompat.registerReceiver(
+                this, demoReceiver, IntentFilter(ACTION_DEMO_ALERT),
+                Manifest.permission.DUMP, null, ContextCompat.RECEIVER_EXPORTED,
+            )
+        } else if (hasLocationPermission()) {
             startIfReady()
         } else {
             permissionLauncher.launch(
@@ -150,7 +192,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ticker)
+        handler.removeCallbacksAndMessages(null)
+        if (::demoReceiver.isInitialized) unregisterReceiver(demoReceiver)
         scope.launch { bootstrap.shutdown() }
         speaker.shutdown()
         scope.cancel()
@@ -174,7 +217,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startIfReady() {
-        if (!hasLocationPermission() || bootstrap.isRunning) return
+        if (demo || !hasLocationPermission() || bootstrap.isRunning) return
         // 설계서: 일반 1Hz, 긴급 5~10Hz
         val intervalMs = if (profile.vehicleType == "EMERGENCY") 200L else 1000L
         scope.launch {
@@ -201,6 +244,10 @@ class MainActivity : AppCompatActivity() {
     private fun render() {
         if (!::binding.isInitialized) return
         val now = System.currentTimeMillis()
+        if (demo) {
+            lastLocation = DEMO_FIX
+            lastFixAtMs = now
+        }
         // 내 속도는 GPS speedMps로만 계산한다. 최근 위치가 없으면 "–".
         val fix = lastLocation?.takeIf { now - lastFixAtMs <= GPS_STALE_MS }
         val speed = fix?.let { (it.speedMps * 3.6).roundToInt().toString() }
@@ -215,7 +262,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val screen = when {
-            !hasLocationPermission() -> Screen.PERMISSION
+            !demo && !hasLocationPermission() -> Screen.PERMISSION
             status == ClientStatus.RECONNECTING -> Screen.RECONNECTING
             status != ClientStatus.CONNECTED -> Screen.CONNECTING
             fix == null -> Screen.NO_GPS
@@ -328,9 +375,34 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_URL = "url"
         const val EXTRA_VEHICLE_ID = "vehicleId"
         const val EXTRA_VEHICLE_TYPE = "vehicleType"
+        const val EXTRA_DEMO = "demo"
+        private const val ACTION_DEMO_ALERT = "com.example.evasc.DEMO_ALERT"
 
-        /** 에뮬레이터에서 호스트 PC는 10.0.2.2. evacs-ws-server 기본 포트는 8080. */
-        private const val DEFAULT_URL = "http://10.0.2.2:8080"
+        private const val DEMO_GAP_MS = 4_000L
+        private val DEMO_FIX = VehicleLocation(37.4979, 127.0276, 15.5, 0.0, "")
+
+        private class DemoAlert(val direction: String, val action: String, val etaSec: Int, val ttlSec: Int) {
+            fun toAlert(id: String) = ServerEvent.YieldAlertIssued(
+                alertId = id,
+                alertVersion = 1,
+                expiresAt = Instant.now().plusSeconds(ttlSec.toLong()).toString(),
+                details = JSONObject()
+                    .put("approachDirection", direction)
+                    .put("recommendedAction", action)
+                    .put("etaSeconds", etaSec)
+                    .put("message", "긴급차량이 접근 중입니다. 양보해 주세요."),
+            )
+        }
+
+        private val DEMO_ALERTS = listOf(
+            DemoAlert("REAR", "MOVE_RIGHT_WHEN_SAFE", 12, 18),
+            DemoAlert("FRONT", "CLEAR_INTERSECTION_FIRST", 8, 14),
+            DemoAlert("REAR_LEFT", "YIELD_WHEN_SAFE", 10, 16),
+            DemoAlert("REAR_RIGHT", "YIELD_WHEN_SAFE", 10, 16),
+        )
+
+        /** EVACS 서버. 로컬 서버로 붙으려면 `--es url http://10.0.2.2:8080`(에뮬레이터에서 호스트 PC). */
+        private const val DEFAULT_URL = "http://13.124.156.140:8080"
         private const val DEFAULT_VEHICLE_ID = "EVASC-AVD-01"
         private const val DEFAULT_VEHICLE_TYPE = "NORMAL"
 
