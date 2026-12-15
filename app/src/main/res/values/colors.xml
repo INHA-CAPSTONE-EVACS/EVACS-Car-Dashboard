@@ -16,6 +16,7 @@
     <color name="blue_bg">#FFE3E9F5</color>
     <color name="blue_text">#FF243B73</color>
     <color name="amber_bg">#FFF5EAD3</color>
+    <color name="green_bg">#FFDDEFE5</color>
     <color name="red_bg">#FFF8E4E0</color>
     <color name="red">#FFC73E32</color>
     <color name="alert_bg">#FFA8281E</color>

@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
  */
 class MainActivity : AppCompatActivity() {
 
-    private enum class Screen { HOME, CONNECTING, RECONNECTING, PERMISSION, NO_GPS }
+    private enum class Screen { CLEARED, HOME, CONNECTING, RECONNECTING, PERMISSION, NO_GPS }
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var speaker: AlertSpeaker
@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     private var lastSentAtMs = 0L
     private var alert: ServerEvent.YieldAlertIssued? = null
     private var alertShownAtMs = 0L
+    /** 알림이 끝난(서버 해제·만료 모두) 직후 "종료" 화면을 보여줄 마감 시각. */
+    private var clearedUntilMs = 0L
 
     /** 디버그 전용 데모 모드(`--es demo true`): 백엔드·GPS 없이 목데이터 알림을 돌린다. */
     private var demo = false
@@ -78,7 +80,7 @@ class MainActivity : AppCompatActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             render()
-            handler.postDelayed(this, if (alert != null) 100L else 1000L)
+            handler.postDelayed(this, if (alert != null || clearedUntilMs > System.currentTimeMillis()) 100L else 1000L)
         }
     }
 
@@ -110,10 +112,12 @@ class MainActivity : AppCompatActivity() {
                 // 새 알림이거나 버전이 바뀌면 만료 막대를 처음부터 센다.
                 if (a != alert) alertShownAtMs = System.currentTimeMillis()
                 alert = a
+                clearedUntilMs = 0L
                 restartTicker()
             },
             onDismiss = {
                 alert = null
+                clearedUntilMs = System.currentTimeMillis() + CLEARED_MS
                 restartTicker()
             },
         )
@@ -262,6 +266,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val screen = when {
+            now < clearedUntilMs -> Screen.CLEARED
             !demo && !hasLocationPermission() -> Screen.PERMISSION
             status == ClientStatus.RECONNECTING -> Screen.RECONNECTING
             status != ClientStatus.CONNECTED -> Screen.CONNECTING
@@ -276,6 +281,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         when (screen) {
+            Screen.CLEARED -> state(
+                R.color.green_bg, R.drawable.ic_check,
+                "양보 알림이 종료되었어요", "다시 양보 알림을 받는 중이에요", "켜짐",
+            )
             Screen.RECONNECTING -> state(
                 R.color.amber_bg, R.drawable.ic_state_reconnect,
                 "다시 연결하는 중", "관제 서버와 연결이 끊겼어요", "일시 중지",
@@ -407,6 +416,9 @@ class MainActivity : AppCompatActivity() {
         private const val DEFAULT_VEHICLE_TYPE = "NORMAL"
 
         /** GPS 갱신 주기(1초)의 5배 동안 위치가 없으면 "GPS 신호 없음"으로 본다. */
+        /** 알림 종료 화면을 보여주는 시간. */
+        private const val CLEARED_MS = 2_500L
+
         private const val GPS_STALE_MS = 5_000L
 
         private val DIRECTION_LABELS = mapOf(
